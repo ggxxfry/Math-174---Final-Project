@@ -1,4 +1,14 @@
 function [alpha1_est, alpha2_est] = rateOfProgression(dataT, dailyInfected, alpha3, sigma, mu)
+    % This function estimates the rate of progression $\alpha_1$ and $\alpha_2$ of the model. It employs the maximum likelihood estimation 
+    % of the Q and I compartment using a normal distribution. 
+    % Input:
+    %   dataT - vector of real world data.
+    %   dailyInfected - vector that contains the no. of daily infected individuals.
+    %   alpha3 - estimate for alpha3.
+    %   sigma - estimate for sigma.
+    %   mu - estimate for mu.
+    % Output:
+    %   [alpha1_est, alpha2_est] - estimates for alpha1 and alpha2.
 
     %% Set variables
     n = length(dataT{:, "t"});
@@ -16,35 +26,36 @@ function [alpha1_est, alpha2_est] = rateOfProgression(dataT, dailyInfected, alph
 
 
     %% fminsearch setup
-    Y_obs = dailyInfected(1:55);
+    Y_obs = dailyInfected(1:55);                    % Set observed data to a variable
+    theta_0 = [log(0.5), log(0.5), log(500)];       % Set initial values for parameters
 
-    figure;
-    plot(1:55, Y_obs);
-    hold on;
-    t_fit = linspace(1, 55, 100);
-    y_fit = [];
+    objFun = @(theta) gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu);       % Function to minimize
 
-    for i = 1:length(t_fit)
-        y = splineEval(splineCoeffs, t_fit(i), t_vec);
-        y_fit = [y_fit, y];
-    end
+    options = optimset('Display', 'off', 'MaxFunEvals', 2000, 'Maxiter', 2000);
+    best_theta = fminsearch(objFun, theta_0, options);                                      % Minimize function
 
-    plot(t_fit, y_fit);
-
-    theta_0 = [log(0.5), log(0.5), log(500)];
-
-    objFun = @(theta) gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu);
-    % objFun = @(theta) gaussNLL(theta, t_vec, Y_obs, alpha3, sigma, mu, pp);
-
-    options = optimset('Display', 'final', 'MaxFunEvals', 2000, 'Maxiter', 2000);
-    best_theta = fminsearch(objFun, theta_0, options);
-
+    % Access estimates
     alpha1_est = exp(best_theta(1));
     alpha2_est = exp(best_theta(2));
-    % fprintf("error std: %f", sqrt(exp(best_theta(3))));
+
+    %% Show interpolation results
+    splineFittingDailyInf(Y_obs, splineCoeffs, t_vec);
 end
 
 function nll = gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu)
+    % This function computes the negative log-likelihood of the observed data. This is used in MLE to estimate parameters alpha1 and alpha2.
+    % Input:
+    %   theta - input to the objective function.
+    %   splineCoeffs - a vector containing the coefficients of the spline interpolation.
+    %   t_vec - time vector
+    %   Y_obs - vector of observed daily infected. 
+    %   alpha3 - estimate for alpha3.
+    %   sigma - estimate for sigma.
+    %   mu - estimate for mu.
+    % Output:
+    %   nll - the negative log-likelihood.
+
+    % Set initial values
     alpha1 = exp(theta(1));
     alpha2 = exp(theta(2));
     sigma_err = exp(theta(3));
@@ -68,7 +79,7 @@ function nll = gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu)
     Y0 = [Q1; I1];
 
     %% Solve system using RK4
-    [T, Y] = rk4Systems(F, 1, 55, Y0, 1);
+    [T, Y] = rk4Systems(F, 1, 55, Y0, 0.1);
 
     %% Extract predicted Q
     indx = ismember(round(T, 5), 1:55);
@@ -90,4 +101,34 @@ function nll = gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu)
     if isnan(nll) || isinf(nll)
         nll = 1e12;
     end
+end
+
+function splineFittingDailyInf(Y_obs, splineCoeffs, t_vec)
+    % This function shows the graph of the observed daily infected persons compared with its interpolated splines.
+    % Input:
+    %   Y_obs - vector of observed daily infected. 
+    %   splineCoeffs - a vector containing the coefficients of the spline interpolation.
+    %   t_vec - time vector
+
+    %% Plot observed cases
+    figure;
+    p = plot(1:55, Y_obs, "o", "LineWidth", 2, "DisplayName", "Observed Daily Infected Cases");
+    p.MarkerFaceColor = p.Color;
+    hold on;
+
+    %% Plot splines
+    t_fit = linspace(1, 55, 200);
+    Y_fit = zeros(length(t_fit), 1);
+
+    for i = 1:length(t_fit)
+        y = splineEval(splineCoeffs, t_fit(i), t_vec);
+        Y_fit(i) = y;
+    end
+
+    plot(t_fit, Y_fit, "LineWidth", 2, "DisplayName", "Spline Interpolation");
+    xlabel("t");
+    ylabel("Daily Infected Persons");
+    legend("show");
+    title("Cubic Spline Interpolation of Daily Infected Persons");
+    grid("on");
 end

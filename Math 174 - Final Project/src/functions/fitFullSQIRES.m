@@ -7,12 +7,13 @@ function [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1,
 
     %% fminsearch set-up
     % Order: theta0 = log([LambdaT; gamma; p1; betamax; betamin; H0; d; omega1; omega2])
-    theta0 = log([0.06;    0.70;  0.80; 0.002;    0.001;    0.05; 0.95;   0.03]);
-    test_nll = fullSQIRESnll(theta0, knownParams, t_vec, R_obs, I_obs, D_obs)
+    theta0 = log([0.0628; 0.70; 0.90; 2.50; 0.50; 0.0246; 0.9495; 0.0263]);
+
+
 
     objFunc = @(theta) fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs);
 
-    options = optimset('Display', 'final', 'MaxFunEvals', 15000, 'Maxiter', 15000);
+    options = optimset('Display', 'off', 'MaxFunEvals', 15000, 'Maxiter', 15000);
     best_theta = fminsearch(objFunc, theta0, options);
     best_theta = fminsearch(objFunc, best_theta, options);
 
@@ -51,20 +52,28 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
     omega0 = knownParams(8);
     d = knownParams(9);
 
-    if p1 > 1 || H0 >= 1 || gamma > 1 || betamax <= betamin || betamax > 5
-        % disp('Guard 1');
+    % Realistic physiological & paper-consistent bounds
+    if p1 < 0.1 || p1 > 1 || ...
+    H0 < 0.005 || H0 > 0.5 || ...
+    gamma < 0.05 || gamma > 1 || ...
+    LambdaT < 0.001 || LambdaT > 5 || ...
+    betamax <= betamin || betamax > 10 || betamin < 0.05 || ...
+    omega1 < 0.01 || omega1 > 10 || ...
+    omega2 < 0.001 || omega2 > 1
         nll = 1e12;
         return;
     end
 
+
     %% Construct model
+    N = @(S, Q, I, R) S + Q + I + R;
     H = @(E) H0 + ((1 - H0)*omega0*E)/(1 + E);
     beta = @(H) betamax - H*(betamax - betamin);
-    lamFunc = @(H, I) (p1*beta(H)*I);
+    lamFunc = @(H, S, Q, I, R) (p1*beta(H)*I)/N(S,Q,I,R);
     BigLam = gamma*LambdaT + LambdaB;
 
-    dS = @(t, S, Q, I, R, E, D) BigLam - lamFunc(H(E),I)*S - mu*S + alpha2*Q + delta*R;
-    dQ = @(t, S, Q, I, R, E, D) lamFunc(H(E), I)*S - (alpha1 + alpha2 + mu)*Q;
+    dS = @(t, S, Q, I, R, E, D) BigLam - lamFunc(H(E),S, Q, I, R)*S - mu*S + alpha2*Q + delta*R;
+    dQ = @(t, S, Q, I, R, E, D) lamFunc(H(E),S, Q, I, R)*S - (alpha1 + alpha2 + mu)*Q;
     dI = @(t, S, Q, I, R, E, D) alpha1*Q - (alpha3 + sigma + mu)*I;
     dR = @(t, S, Q, I, R, E, D) alpha3*I - (delta + mu)*R;
     dE = @(t, S, Q, I, R, E, D) (omega0*I)/(omega1 + omega2*I) - d*E;
@@ -74,7 +83,7 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
     %% Initial values
     I1 = 2;
     Q1 = ((alpha3 + sigma + mu)*I1)/alpha1;
-    S1 = 1039;                              % Italy's population
+    S1 = 60038119;                              
     R1 = 0;
     E1 = 0;
     D1 = 0;
@@ -107,7 +116,7 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
     ssrR = sum((R_obs - R_pred).^2);
     ssrD = sum((D_obs - D_pred).^2);
 
-    nll = (n/2)*(log(ssrI) + log(ssrR) + log(ssrD));
+    nll = (n/2)*(6*log(ssrI) + 3*log(ssrR) + log(ssrD));
 
     if isnan(nll) || isinf(nll)
         % disp('Guard 2');
