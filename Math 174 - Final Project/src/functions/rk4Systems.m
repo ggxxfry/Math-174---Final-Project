@@ -1,16 +1,16 @@
 function [T, Y] = rk4Systems(F, a, b, ya, h)
-% This function implements the RK4 method to solve a general n-dimensional system of ODEs.
-%
-% Input:
-%   F  - Function handle representing dY/dt = F(t, Y), returning an n x 1 column vector.
-%   a  - The left endpoint of the interval [a, b].
-%   b  - The right endpoint of the interval [a, b].
-%   ya - Initial condition vector Y(a) = ya of length n.
-%   h  - The step size.
-%
-% Output:
-%   T  - Column vector of time values (N x 1).
-%   Y  - Matrix of solution values (N x n), where each column corresponds to a state variable.
+    % This function implements the RK4 method to solve a general n-dimensional system of ODEs.
+    %
+    % Input:
+    %   F  - Function handle representing dY/dt = F(t, Y), returning an n x 1 column vector.
+    %   a  - The left endpoint of the interval [a, b].
+    %   b  - The right endpoint of the interval [a, b].
+    %   ya - Initial condition vector Y(a) = ya of length n.
+    %   h  - The step size.
+    %
+    % Output:
+    %   T  - Column vector of time values (N x 1).
+    %   Y  - Matrix of solution values (N x n), where each column corresponds to a state variable.
 
     %% Initialize Variables
     T = (a:h:b)';                  % Create a column vector of t-values

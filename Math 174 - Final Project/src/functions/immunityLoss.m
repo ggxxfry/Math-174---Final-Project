@@ -22,7 +22,7 @@ function delta_est = immunityLoss(dataT, alpha3, mu)
     splineCoeffs = A\rhs;
 
     %% fminsearch set up
-    theta0 = log(0.5);              % Initial value
+    theta0 = log(0.5);                                  % Initial value
 
     objFunc = @(theta) deltaSSR(theta, splineCoeffs, t_vec, R_obs, alpha3, mu);         % Objective function to minimize
 
@@ -34,6 +34,7 @@ function delta_est = immunityLoss(dataT, alpha3, mu)
 
     %% Show interpolation results
     splineFittingInf(I_obs, splineCoeffs, t_vec);
+    showPredictedR(delta_est, R_obs, t_vec, splineCoeffs, alpha3, mu);
 end
 
 function ssr = deltaSSR(theta, splineCoeffs, t_vec, R_obs, alpha3, mu)
@@ -117,4 +118,53 @@ function splineFittingInf(I_obs, splineCoeffs, t_vec)
     legend("show");
     title("Cubic Spline Interpolation of Infected Persons");
     grid("on");
+end
+
+function showPredictedR(delta_est, R_obs, t_vec, splineCoeffs, alpha3, mu)
+    % This function shows the graph of the predicted trajectories for compartment R
+    % Input:
+    %   delta_est - estimated delta.
+    %   R_obs - observed recovered persons.
+    %   t_vec - time vector.
+    %   splineCoeffs - row vector of spline interpolation coefficients
+    %   alpha3 - estimate for alpha3.
+    %   mu - estimate for mu.
+
+    %% Plot observed recovered persons
+    figure;
+    p = plot(t_vec, R_obs, "o", "DisplayName", "Observed Recovered Persons");
+    p.MarkerFaceColor = p.Color;
+    hold on;
+
+    %% Construct and solve model for the replication
+    I_func = @(t) max(0, splineEval(splineCoeffs, t, t_vec));
+    dR1 = @(t, R) alpha3*I_func(t) - (delta_est + mu)*R;
+
+    [myT, myY] = rk4Systems(dR1, 1, 60, R_obs(1), 0.1);
+
+    % Change delta value to the study's estimate
+    delta = 0.4335;
+    dR2 = @(t, R) alpha3*I_func(t) - (delta + mu)*R;
+
+    %% Solve model for the study
+    [studyT, studyY] = rk4Systems(dR2, 1, 60, R_obs(1), 0.1);
+
+    %% Plot both trajectories
+    plot(myT, myY, "LineWidth", 2, "DisplayName", "Predicted Recovered (Replicated Parameter)");
+    hold on;
+    plot(studyT, studyY, "LineWidth", 2, "DisplayName", "Predicted Recovered (Study Parameter)");
+    hold on;
+    xlabel("t");
+    ylabel("Recovered Persons");
+    legend("show");
+    title("Recovered Persons Predicted by dR/dt");
+    grid("on"); 
+
+    %% Compute regression metrics
+    idxMyR = ismember(round(myT, 5), 1:60);
+    idxStudyR = ismember(round(studyT, 5), 1:60);
+
+    fitMetrics('Recovered Persons (Replicated)', R_obs, myY(idxMyR));
+    fitMetrics('Recovered Persons (Study)', R_obs, studyY(idxStudyR));
+    fprintf('--------------------------------------------------------------------------------\n');
 end

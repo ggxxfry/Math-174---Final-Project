@@ -40,6 +40,7 @@ function [alpha1_est, alpha2_est] = rateOfProgression(dataT, dailyInfected, alph
 
     %% Show interpolation results
     splineFittingDailyInf(Y_obs, splineCoeffs, t_vec);
+    showPredictedQ(alpha1_est, alpha2_est, Y_obs, t_vec, splineCoeffs, alpha3, sigma, mu);
 end
 
 function nll = gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu)
@@ -68,9 +69,8 @@ function nll = gaussNLL(theta, splineCoeffs, t_vec, Y_obs, alpha3, sigma, mu)
 
     %% Construct model
     U = @(t) 2 * max(0, splineEval(splineCoeffs, t+5, t_vec));
-    % U = @(t) 2 * max(0, ppval(pp, t+5));
-    dQ = @(t, I, Q) U(t) - (alpha1 + alpha2 + mu)*Q;
-    dI = @(t, I, Q) alpha1*Q - (alpha3 + sigma + mu)*I;
+    dQ = @(t, Q, I) U(t) - (alpha1 + alpha2 + mu)*Q;
+    dI = @(t, Q, I) alpha1*Q - (alpha3 + sigma + mu)*I;
     F = @(t, Y) [dQ(t, Y(1), Y(2)); dI(t, Y(1), Y(2))];
 
     %% Initial values
@@ -131,4 +131,72 @@ function splineFittingDailyInf(Y_obs, splineCoeffs, t_vec)
     legend("show");
     title("Cubic Spline Interpolation of Daily Infected Persons");
     grid("on");
+end
+
+function showPredictedQ(alpha1_est, alpha2_est, Y_obs, t_vec, splineCoeffs, alpha3, sigma, mu)
+    % This function shows the graph of the predicted daily infected individuals.
+    % Input:
+    %   alpha1_est - estimated value for alpha1.
+    %   alpha2_est - estimated value for alpha2.
+    %   Y_obs - observed daily infected individuals 
+    %   t_vec - time vector.
+    %   splineCoeffs - row vector of spline interpolation coefficients
+    %   alpha3 - estimate for alpha3.
+    %   sigma - estimate for sigma.
+    %   mu - estimate for mu.
+
+    %% Plot observed daily new cases
+    figure;
+    p = plot(1:55, Y_obs, "o", "LineWidth", 2, "DisplayName", "Observed New Daily Infected Individuals");
+    p.MarkerFaceColor = p.Color;
+    hold on;
+
+    %% Initial values
+    I1 = 2;
+    Q1 = ((alpha3 + sigma + mu)*I1)/alpha1_est;
+    Y0 = [Q1; I1];
+
+    %% Construct model
+    U = @(t) 2 * max(0, splineEval(splineCoeffs, t+5, t_vec));
+    dQ1 = @(t, Q, I) U(t) - (alpha1_est + alpha2_est + mu)*Q;
+    dI1 = @(t, Q, I) alpha1_est*Q - (alpha3 + sigma + mu)*I;
+    F1 = @(t, Y) [dQ1(t, Y(1), Y(2)); dI1(t, Y(1), Y(2))];
+
+    %% Solve the replicated model
+    [myT, myY] = rk4Systems(F1, 1, 55, Y0, 0.1);
+
+    % Set values to study params
+    alpha1 = 0.5;
+    alpha2 = 0.56;
+
+    %% Construct study's model
+    Q1_study = ((alpha3 + sigma + mu)*I1)/alpha1;
+    Y0_study = [Q1_study; I1];
+
+    dQ2 = @(t, Q, I) U(t) - (alpha1 + alpha2 + mu)*Q;
+    dI2 = @(t, Q, I) alpha1*Q - (alpha3 + sigma + mu)*I;
+    F2 = @(t, Y) [dQ2(t, Y(1), Y(2)); dI2(t, Y(1), Y(2))];
+
+    %% Solve study's modek
+    [studyT, studyY] = rk4Systems(F2, 1, 55, Y0_study, 0.1);
+
+    %% Plot both trajectories
+    plot(myT, alpha1_est*myY(:, 1), "LineWidth", 2, "DisplayName", "Predicted Daily New Cases (Replicated Parameter)");
+    hold on;
+    plot(studyT, alpha1*studyY(:, 1), "LineWidth", 2, "DisplayName", "Predicted Daily New Cases (Study Parameter)");
+    hold on;
+    xlabel("t");
+    ylabel("Daily New Cases");
+    ylim([0, max(Y_obs)*1.2]);
+    legend("show");
+    title("Daily New Cases Predicted by dQ/dt");
+    grid("on"); 
+
+    %% Compute regression metrics
+    idxMyQ    = ismember(round(myT, 5), 1:55);
+    idxStudyQ = ismember(round(studyT, 5), 1:55);
+
+    fitMetrics('Daily New Cases (Replicated)', Y_obs, alpha1_est * myY(idxMyQ, 1));
+    fitMetrics('Daily New Cases (Study)', Y_obs, alpha1 * studyY(idxStudyQ, 1));
+    fprintf('--------------------------------------------------------------------------------\n');
 end

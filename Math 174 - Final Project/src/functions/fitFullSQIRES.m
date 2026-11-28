@@ -1,4 +1,11 @@
 function [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1, estomega2] = fitFullSQIRES(dataT, t_vec, knownParams)
+    % This function estimates the seven remaining parameters in the model. It employs a Gaussian maximyum likelihood estimation
+    % Input:
+    %   dataT - vector of real world data.
+    %   dailyInfected - vector that contains the no. of daily infected individuals.
+    %   knownParams - a vector of all known estimated params.
+    % Output:
+    %   [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1, estomega2] - estimates for the parameters.
 
     %% Set-up variables
     R_obs = dataT{:, "R"};
@@ -9,14 +16,13 @@ function [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1,
     % Order: theta0 = log([LambdaT; gamma; p1; betamax; betamin; H0; d; omega1; omega2])
     theta0 = log([0.0628; 0.70; 0.90; 2.50; 0.50; 0.0246; 0.9495; 0.0263]);
 
-
-
     objFunc = @(theta) fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs);
 
     options = optimset('Display', 'off', 'MaxFunEvals', 15000, 'Maxiter', 15000);
     best_theta = fminsearch(objFunc, theta0, options);
     best_theta = fminsearch(objFunc, best_theta, options);
 
+    % Access estimates
     estLambdaT = exp(best_theta(1));
     estgamma = exp(best_theta(2));
     estp1 = exp(best_theta(3));
@@ -28,6 +34,16 @@ function [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1,
 end
 
 function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
+    % This function computes the negative log-likelihood of the observed data. This is used in MLE to the seven missing parameters. 
+    % Input:
+    %   theta - input to the objective function.
+    %   knownParams - a vector of all known estimated params.
+    %   t_vec - time vector
+    %   R_obs - observed recovered persons.
+    %   I_obs - observed infected persons.
+    %   D_obs - observed dead persons.
+    % Output:
+    %   nll - the negative log-likelihood.
 
     n = length(t_vec);
 
@@ -64,7 +80,6 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
         return;
     end
 
-
     %% Construct model
     N = @(S, Q, I, R) S + Q + I + R;
     H = @(E) H0 + ((1 - H0)*omega0*E)/(1 + E);
@@ -93,7 +108,6 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
     [T, Y] = rk4Systems(F, 1, 60, Y0, 0.25);
 
     %% Extract predicted values
-
     T = T(:);
     if size(Y, 1) ~= length(T)
         Y = Y';  % Transpose if rk4Systems outputs 6 x N instead of N x 6
@@ -116,7 +130,7 @@ function nll = fullSQIRESnll(theta, knownParams, t_vec, R_obs, I_obs, D_obs)
     ssrR = sum((R_obs - R_pred).^2);
     ssrD = sum((D_obs - D_pred).^2);
 
-    nll = (n/2)*(6*log(ssrI) + 3*log(ssrR) + log(ssrD));
+    nll = (n/2)*(log(ssrI) + log(ssrR) + log(ssrD));
 
     if isnan(nll) || isinf(nll)
         % disp('Guard 2');

@@ -1,5 +1,8 @@
 classdef fullSQIRED
+    % This class defines an object that can be created that corresponds to the model. This class was created to consider the two models with differing parameter values
+
     properties
+        % Parameters of the model
         mu double = 0;
         sigma double = 0;
         alpha1 double = 0;
@@ -17,23 +20,38 @@ classdef fullSQIRED
         betamax double = 0;
         betamin double = 0;
         H0 double = 0;
-        r0 double = 0;
+        r0 double = 0;              % Basic reproduction number
     end
 
     methods
         function obj = fullSQIRED(paramVec)
+            % This is the constructor to the class. It assigns the values of the paramVec to the corresponding parameters of the model.
+            % Input:
+            %   paramVec - a vector containing the model parameters. 
+            % Output:
+            %   obj - the fullSQIRED object.
+
             if nargin > 0
                 propNames = properties(obj);
 
+                % Assign parameters
                 for i = 1:numel(paramVec)
                     obj.(propNames{i}) = paramVec(i);
                 end
 
+                % Compute R0
                 obj.r0 = ((obj.alpha1*obj.p1)*(obj.betamax - obj.H0*(obj.betamax - obj.betamin)))/((obj.alpha1 + obj.alpha2 + obj.mu)*(obj.alpha3 + obj.sigma + obj.mu));
             end
         end
 
         function F = model(obj, t, Y)
+            % This function handles the model in ODE form. 
+            % Input:
+            %   obj - the fullSQIRED object to consider.
+            %   t - input value for the model.
+            %   Y - a vector of input values: [S, Q, I, R, E, D].
+            % Output:
+            %   F - a row vector of function values. 
             
             S = Y(1);
             Q = Y(2);
