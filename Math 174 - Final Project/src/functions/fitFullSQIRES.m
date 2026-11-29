@@ -1,5 +1,5 @@
 function [estLambdaT, estgamma, estp1, estbetamax, estbetamin, estH0, estomega1, estomega2] = fitFullSQIRES(dataT, t_vec, knownParams)
-    % This function estimates the seven remaining parameters in the model. It employs a Gaussian maximyum likelihood estimation
+    % This function estimates the eight remaining parameters in the model. It employs a Gaussian maximyum likelihood estimation
     % Input:
     %   dataT - vector of real world data.
     %   dailyInfected - vector that contains the no. of daily infected individuals.
